@@ -7,18 +7,6 @@ import json
 from functools import wraps
 import google.generativeai as genai
 
-# Gemini API
-API_KEY = "AIzaSyD9ioyFtOblHy8vBmvybKNNaOS1A0zWOAQ"
-genai.configure(api_key=API_KEY)
-model = genai.GenerativeModel('gemini-pro',
-    generation_config={
-        'temperature': 0.7,
-        'top_p': 0.8,
-        'top_k': 40,
-        'max_output_tokens': 2048,
-    }
-)
-
 def generate_flashcard_prompt(topic):
     return f"""Create 20 flashcards about {topic}. 
     Return ONLY a JSON array with each flashcard having a question and answer field.
@@ -29,15 +17,18 @@ def generate_flashcard_prompt(topic):
         {{"question": "Question 3", "answer": "Answer 3"}}
     ]"""
 
-# Simplified Config class
-class Config:
-    SECRET_KEY = 'your-secret-key-here'  # Replace with your secret key
-    SQLALCHEMY_DATABASE_URI = 'sqlite:///database.db'
-    SQLALCHEMY_TRACK_MODIFICATIONS = False
-    GEMINI_API_KEY = "AIzaSyD9ioyFtOblHy8vBmvybKNNaOS1A0zWOAQ"
+from config import load_config
 
 app = Flask(__name__)
-app.config.from_object(Config)
+app.config.update(load_config())
+
+# No provider request is made during startup. A missing key disables generation.
+model = None
+if app.config['GEMINI_API_KEY']:
+    genai.configure(api_key=app.config['GEMINI_API_KEY'])
+    model = genai.GenerativeModel(app.config['GEMINI_MODEL'], generation_config={
+        'temperature': 0.7, 'top_p': 0.8, 'top_k': 40, 'max_output_tokens': 2048,
+    })
 
 # Initialize database
 db.init_app(app)
@@ -120,6 +111,9 @@ def home():
 def generate_flashcards():
     if 'user_id' not in session:
         return jsonify({'error': 'Not logged in'}), 401
+
+    if model is None:
+        return jsonify({'error': 'Flashcard generation is not configured.'}), 503
 
     data = request.get_json()
     topic = data.get('topic').title()
@@ -566,4 +560,4 @@ def remove_bookmark(card_id):
         db.session.rollback()
         return jsonify({'error': str(e)}), 500
 if __name__ == '__main__':
-    app.run(debug=True)
+    app.run(debug=False)
