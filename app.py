@@ -7,7 +7,7 @@ from datetime import timedelta
 from sqlalchemy import func
 import json
 from functools import wraps
-from google import genai
+from ai_generation import generate_with_fallback, GenerationUnavailable, GenerationConfigurationError
 from dotenv import load_dotenv
 from pathlib import Path
 
@@ -17,12 +17,11 @@ def generate_ai_content(topic):
     key = app.config['GEMINI_API_KEY']
     if not key:
         raise ValueError('Set GEMINI_API_KEY in .env to enable AI generation.')
-    with genai.Client(api_key=key) as client:
-        return client.models.generate_content(
-            model=app.config['GEMINI_MODEL'],
-            contents=generate_flashcard_prompt(topic),
-            config={'temperature': 0.7, 'response_mime_type': 'application/json'},
-        )
+    return generate_with_fallback(
+        key, app.config['GEMINI_MODEL'], app.config['GEMINI_FALLBACK_MODEL'],
+        generate_flashcard_prompt(topic),
+    )
+
 
 def generate_flashcard_prompt(topic):
     return f"""Create 20 flashcards about {topic}. 
@@ -200,8 +199,14 @@ def generate_flashcards():
             'flashcards': flashcards
         })
         
+    except GenerationUnavailable:
+        db.session.rollback()
+        return jsonify({'error': 'Gemini is busy or temporarily unavailable. Please try again shortly.'}), 503, {'Retry-After': '30'}
+    except GenerationConfigurationError:
+        db.session.rollback()
+        return jsonify({'error': 'The AI service configuration needs attention. Please contact the site owner.'}), 503
     except Exception as e:
-        print(f"Error generating flashcards: {str(e)}")  # Debug log
+        app.logger.error('Flashcard generation failed: %s', type(e).__name__)
         db.session.rollback()
         return jsonify({
             'error': 'Failed to generate flashcards. Please try again.'
