@@ -68,4 +68,27 @@ The server binds to localhost. Sharing with students on other devices requires a
 
 Automated checks use isolated databases and mock AI responses; they never call Google. They cover configuration, guest generation, teacher accounts, enrollment, access controls, shared-card imports, confirmed topic deletion, rollback, and the existing flashcard workflows. The separate smoke script is excluded from pytest collection to keep database lifecycles independent.
 
-The historical `try html/` files are retained as prototypes. The running application uses `templates/` and `static/inline-cards.js`.
+The historical `try html/` files are retained as prototypes. The running application uses `templates/` and `public/static/inline-cards.js`.
+
+
+## Deploy to Vercel
+
+The repository uses Vercel's native Flask support, Python 3.14, and `public/` static asset serving. No frontend build or WSGI adapter is needed.
+
+1. Import `Anshuman8705/Flashy_Learn` in Vercel. Keep the repository root as the Root Directory and select the Flask framework if it is not detected. Keep the build command from `vercel.json`; leave Output Directory unset.
+2. Connect a hosted PostgreSQL database (for example Neon through Vercel Marketplace). Set `DATABASE_URL` to the provider's pooled PostgreSQL connection string, retaining its SSL parameters. SQLite is rejected on Vercel because its filesystem cannot persist application data.
+3. Add environment variables before deploying:
+   - `FLASK_SECRET_KEY`: a private random value of at least 32 characters. Generate it with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Keep it stable across deployments.
+   - `GEMINI_API_KEY`: a newly issued Google Gemini API key.
+   - `GEMINI_MODEL`: `gemini-2.5-flash` (optional default).
+   - `SESSION_COOKIE_SECURE`: `true`.
+4. Deploy. The build command runs `python -m flask --app app init-db` to create missing tables. It preserves existing data and uses a PostgreSQL transaction lock to serialize simultaneous initializations. Database credentials must be available during both build and runtime. Failed database initialization fails the build.
+5. Check `/health`, generate a topic, refresh to verify persistence, then create a teacher account and test joining its class from a different browser session. Generation requires a working Gemini key and quota; automated tests mock that API.
+
+Use separate databases and secrets for Preview and Production, since preview builds also initialize tables. Do not point local automated tests at a real database. A disposable PostgreSQL database named `flashylearn_test` can be tested with `TEST_DATABASE_URL` and `python -m pytest -q`.
+
+Local SQLite data is **not automatically transferred** to the hosted database. `init-db` creates missing tables; it does not migrate existing table definitions. Use a fresh database for the first deployment. If upgrading an earlier PostgreSQL installation with a short password column, migrate that column to TEXT before use.
+
+PostgreSQL connections use psycopg and no per-process connection pool; the provider's pooled URL handles serverless concurrency. Runtime imports do not perform PostgreSQL schema changes. `/health` checks that the app starts, without creating a learner or testing database/provider connectivity.
+
+Deployment preparation does not provision a database or publish the app. See [Vercel Flask documentation](https://vercel.com/docs/frameworks/backend/flask).

@@ -1,6 +1,6 @@
 r"""Run with .venv\Scripts\python.exe -m pytest test_classrooms.py -q."""
 import os
-os.environ['DATABASE_URL'] = 'sqlite:///:memory:'
+os.environ['DATABASE_URL'] = os.environ.get('TEST_DATABASE_URL', 'sqlite:///:memory:')
 os.environ['FLASK_SECRET_KEY'] = 'test-only-secret-not-for-deployment-123456789'
 os.environ['SESSION_COOKIE_SECURE'] = 'false'
 os.environ['GEMINI_API_KEY'] = 'test-only-key-never-sent-to-google'
@@ -14,7 +14,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 def isolated_database():
     app.config.update(TESTING=True)
     with app.app_context():
-        assert db.engine.url.database in (None, '', ':memory:'), 'Tests require an in-memory database'
+        assert db.engine.url.database in (None, '', ':memory:', 'flashylearn_test'), 'Tests require a disposable test database'
         db.drop_all()
         db.create_all()
     yield
@@ -229,3 +229,25 @@ def test_first_request_can_generate_cards_without_login(monkeypatch):
     client=app.test_client()
     assert client.post('/generate-flashcards',json={'topic':'Test'}).status_code == 200
     assert client.get('/stream/Test').status_code == 200
+
+
+def test_vercel_assets_and_health():
+    client = app.test_client()
+    assert client.get('/health').json == {'status': 'ok'}
+    assert client.get('/static/inline-cards.js').status_code == 200
+    with app.app_context():
+        assert User.query.count() == 0
+
+
+def test_schema_init_is_repeatable_and_topics_render():
+    runner = app.test_cli_runner()
+    assert runner.invoke(args=['init-db']).exit_code == 0
+    assert runner.invoke(args=['init-db']).exit_code == 0
+    client = app.test_client()
+    client.get('/')
+    with client.session_transaction() as session:
+        user_id = session['user_id']
+    with app.app_context():
+        db.session.add(Flashcard(user_id=user_id, topic='Physics', question='Q', answer='A'))
+        db.session.commit()
+    assert client.get('/topichome').status_code == 200

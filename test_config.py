@@ -21,5 +21,18 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(config['GEMINI_MODEL'], 'configured-model')
         self.assertFalse(config['SESSION_COOKIE_SECURE'])
 
+    def test_vercel_requires_postgres(self):
+        for url in ('', 'sqlite:///:memory:'):
+            with self.assertRaises(RuntimeError):
+                load_config({'FLASK_SECRET_KEY': 'x' * 40, 'VERCEL': '1', 'DATABASE_URL': url})
+
+    def test_postgres_urls_use_psycopg(self):
+        for prefix in ('postgres://', 'postgresql://', 'postgresql+psycopg://'):
+            config = load_config({'FLASK_SECRET_KEY': 'x' * 40, 'VERCEL': '1',
+                                  'DATABASE_URL': prefix + 'user:pass@localhost/test?sslmode=require'})
+            self.assertEqual(config['SQLALCHEMY_DATABASE_URI'],
+                             'postgresql+psycopg://user:pass@localhost/test?sslmode=require')
+            self.assertEqual(config['SQLALCHEMY_ENGINE_OPTIONS']['connect_args']['connect_timeout'], 10)
+
 if __name__ == '__main__':
     unittest.main()

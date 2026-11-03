@@ -36,7 +36,7 @@ def generate_flashcard_prompt(topic):
 
 from config import load_config
 
-app = Flask(__name__)
+app = Flask(__name__, static_folder='public/static', static_url_path='/static')
 app.config.update(load_config())
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=30)
 
@@ -228,7 +228,7 @@ def topichome():
             TopicColor.user_id == Flashcard.user_id
         )
     ).group_by(
-        Flashcard.topic
+        Flashcard.topic, TopicColor.color
     ).all()
     
     topics = [
@@ -673,8 +673,26 @@ def delete_topic():
 from classrooms import bp as classrooms_blueprint
 app.register_blueprint(classrooms_blueprint)
 
-with app.app_context():
-    db.create_all()
+@app.cli.command('init-db')
+def init_db_command():
+    """Create missing tables; serialize concurrent PostgreSQL builds."""
+    from sqlalchemy import text
+    with db.engine.begin() as connection:
+        if connection.dialect.name == 'postgresql':
+            connection.execute(text('SELECT pg_advisory_xact_lock(71483920)'))
+        db.metadata.create_all(bind=connection)
+    print('Database tables ready.')
+
+
+@app.get('/health')
+def health():
+    return jsonify({'status': 'ok'})
+
+
+# Local SQLite remains zero-setup; hosted databases are initialized explicitly.
+if app.config['SQLALCHEMY_DATABASE_URI'].startswith('sqlite:'):
+    with app.app_context():
+        db.create_all()
 
 if __name__ == '__main__':
     from waitress import serve

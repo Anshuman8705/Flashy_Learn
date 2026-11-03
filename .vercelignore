@@ -1,0 +1,11 @@
+.venv/
+.env
+.env.*
+instance/
+*.db
+backups/
+.pytest_cache/
+__pycache__/
+test_*.py
+try html/
+.git/
