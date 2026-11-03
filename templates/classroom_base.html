@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Classroom{% endblock %} · FlashyLearn</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#fff9f1;color:#26231f;font:16px/1.55 system-ui,sans-serif}a{color:#a53c00}header{background:#fff;border-bottom:1px solid #eadccf;padding:18px max(5vw,20px);display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}header>a{font-size:22px;font-weight:800;text-decoration:none}nav{display:flex;gap:20px;align-items:center;flex-wrap:wrap}main{max-width:1100px;padding:36px 24px 70px;margin:auto}h1{font-size:clamp(28px,4vw,42px);line-height:1.2;margin:0 0 16px}h2{font-size:23px;margin-top:0}.muted{color:#645b53}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:24px;margin-top:24px}.panel{background:white;border:1px solid #eadccf;border-radius:14px;padding:24px;min-width:0;margin-bottom:24px}label{display:block;font-weight:600;margin-top:16px}input,textarea{font:inherit;width:100%;padding:11px;border:1px solid #a99c90;border-radius:7px;margin-top:5px}textarea{min-height:100px;resize:vertical}button,.button{font:inherit;display:inline-block;border:0;border-radius:7px;background:#c84a00;color:#fff;padding:11px 18px;font-weight:650;cursor:pointer;text-decoration:none;margin-top:18px}button:hover,.button:hover{background:#a53c00}button:focus-visible,a:focus-visible{outline:3px solid #3163ba;outline-offset:3px}.inline{margin:0}.inline button{margin:0;padding:5px 12px}ul{padding-left:22px}li{margin:8px 0}.notice{padding:14px 18px;border-radius:8px;background:#e8f4e8;margin-bottom:18px}.notice.error{background:#ffebe4;color:#7d2300}.code{font:700 30px ui-monospace,monospace;letter-spacing:4px;overflow-wrap:anywhere}.class-link{display:block;font-size:20px;font-weight:700}.card{padding:20px;border:1px solid #eadccf;border-radius:10px;margin:14px 0;overflow-wrap:anywhere}.card p{white-space:pre-wrap}summary{cursor:pointer;color:#a53c00;font-weight:650}details p{border-top:1px solid #eee;padding-top:12px}.tag{font-size:14px;color:#645b53}.section-title{margin-top:32px}header form{margin:0}.empty{padding:12px 0;color:#645b53}
+  </style>
+</head>
+<body>
+<header><a href="{{ url_for('index') }}">FlashyLearn</a><nav>
+  <a href="{{ url_for('classroomindex') }}">Classroom</a>
+  {% if session.get('teacher_id') %}<form class="inline" action="{{ url_for('classrooms.logout') }}" method="post"><input type="hidden" name="csrf_token" value="{{ classroom_csrf() }}"><button>Teacher logout</button></form>
+  {% elif session.get('user_id') %}<a href="{{ url_for('home') }}">My flashcards</a>{% if not session.get('guest') %}<a href="{{ url_for('logout') }}">Log out</a>{% endif %}
+  {% else %}<a href="{{ url_for('home') }}">Generate flashcards</a>{% endif %}
+</nav></header>
+<main>
+{% for category,message in get_flashed_messages(with_categories=true) %}<div class="notice {{ category }}" role="status">{{ message }}</div>{% endfor %}
+{% block content %}{% endblock %}
+</main></body></html>

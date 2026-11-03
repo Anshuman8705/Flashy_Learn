@@ -1,0 +1,7 @@
+{% extends 'classroom_base.html' %}
+{% block title %}Teacher dashboard{% endblock %}
+{% block content %}
+<h1>Welcome, {{ teacher.name }}.</h1><p class="muted">Create a class, share its code, and give your students flashcards to study.</p>
+<section class="panel"><h2>Create a class</h2><form action="{{ url_for('classrooms.create_class') }}" method="post"><input type="hidden" name="csrf_token" value="{{ classroom_csrf() }}"><label for="class-name">Class name</label><input id="class-name" name="name" maxlength="100" required placeholder="e.g. Year 10 Physics"><label for="description">Description (optional)</label><textarea id="description" name="description" maxlength="1000" placeholder="What will your students learn?"></textarea><button>Create class</button></form></section>
+<h2>My classes</h2><div class="grid">{% for class in classes %}<section class="panel"><a class="class-link" href="{{ url_for('classrooms.detail',class_id=class.id) }}">{{ class.name }}</a><p>{{ class.description }}</p><p class="muted">Join code</p><div class="code">{{ class.code }}</div></section>{% else %}<p class="empty">No classes yet. Create your first class above.</p>{% endfor %}</div>
+{% endblock %}

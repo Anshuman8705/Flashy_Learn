@@ -2,10 +2,27 @@ from flask import Flask, render_template, request, redirect, url_for, session, f
 from models import db, User, Flashcard, Score, TopicColor
 from werkzeug.security import generate_password_hash, check_password_hash
 import os
+import secrets
+from datetime import timedelta
 from sqlalchemy import func
 import json
 from functools import wraps
-import google.generativeai as genai
+from google import genai
+from dotenv import load_dotenv
+from pathlib import Path
+
+load_dotenv(Path(__file__).with_name(".env"))
+
+def generate_ai_content(topic):
+    key = app.config['GEMINI_API_KEY']
+    if not key:
+        raise ValueError('Set GEMINI_API_KEY in .env to enable AI generation.')
+    with genai.Client(api_key=key) as client:
+        return client.models.generate_content(
+            model=app.config['GEMINI_MODEL'],
+            contents=generate_flashcard_prompt(topic),
+            config={'temperature': 0.7, 'response_mime_type': 'application/json'},
+        )
 
 def generate_flashcard_prompt(topic):
     return f"""Create 20 flashcards about {topic}. 
@@ -21,27 +38,42 @@ from config import load_config
 
 app = Flask(__name__)
 app.config.update(load_config())
-
-# No provider request is made during startup. A missing key disables generation.
-model = None
-if app.config['GEMINI_API_KEY']:
-    genai.configure(api_key=app.config['GEMINI_API_KEY'])
-    model = genai.GenerativeModel(app.config['GEMINI_MODEL'], generation_config={
-        'temperature': 0.7, 'top_p': 0.8, 'top_k': 40, 'max_output_tokens': 2048,
-    })
+app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=30)
 
 # Initialize database
 db.init_app(app)
 
-# Create database tables
-with app.app_context():
-    db.create_all()
+
+@app.before_request
+def ensure_learning_session():
+    # A private browser session provides ownership without asking users to register.
+    learning_endpoints = {
+        'index', 'home', 'generate_flashcards', 'topichome', 'update_topic_color',
+        'stream', 'save_stream_status', 'save_score', 'show_flashcard', 'streamall',
+        'view_topic', 'newcard', 'savecard', 'profile', 'view_card', 'update_status',
+        'delete_card', 'bookmarks', 'add_bookmark', 'remove_bookmark', 'update_bookmark',
+        'classroomindex', 'classrooms.join', 'classrooms.detail', 'classrooms.import_cards',
+    }
+    if request.endpoint not in learning_endpoints or session.get('teacher_id'):
+        return
+    if session.get('user_id') and db.session.get(User, session['user_id']):
+        return
+    identifier = secrets.token_hex(16)
+    learner = User(name='Learner ' + identifier[:6], email=identifier + '@guest.invalid',
+                   password=generate_password_hash(secrets.token_urlsafe(32)))
+    db.session.add(learner)
+    db.session.commit()
+    session['user_id'] = learner.id
+    session['user_name'] = learner.name
+    session['guest'] = True
+    session.permanent = True
+
 
 @app.route('/')
 def index():
-    #if 'user_id' in session:
-       # return redirect(url_for('home'))
-    return render_template('index.html')
+    if session.get('teacher_id'):
+        return redirect(url_for('classrooms.dashboard'))
+    return home()
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
@@ -56,6 +88,7 @@ def login():
         user = User.query.filter_by(email=email).first()
 
         if user and check_password_hash(user.password, password):
+            session.clear()
             session['user_id'] = user.id
             session['user_name'] = user.name
             session['user_email'] = user.email
@@ -83,6 +116,10 @@ def signup():
             flash('Passwords do not match', 'error')
             return redirect(url_for('signup'))
 
+        if User.query.filter_by(email=email).first():
+            flash('An account with this email already exists.', 'error')
+            return redirect(url_for('signup'))
+
         hashed_password = generate_password_hash(password, method='pbkdf2:sha256')
 
         new_user = User(name=name, email=email, password=hashed_password)
@@ -102,7 +139,7 @@ def home():
     user_id = session['user_id']
     user = User.query.get(user_id)
     user.name = user.name.title()
-    flashcards = Flashcard.query.filter_by(user_id=user_id).order_by(Flashcard.id.desc()).limit(5).all()
+    flashcards = Flashcard.query.filter_by(user_id=user_id).order_by(Flashcard.id.desc()).all()
     
     return render_template('home.html', user=user, flashcards=flashcards)
 
@@ -112,18 +149,20 @@ def generate_flashcards():
     if 'user_id' not in session:
         return jsonify({'error': 'Not logged in'}), 401
 
-    if model is None:
-        return jsonify({'error': 'Flashcard generation is not configured.'}), 503
-
-    data = request.get_json()
-    topic = data.get('topic').title()
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Expected a JSON object'}), 400
+    topic = str(data.get('topic') or '').strip().title()
     
     if not topic:
         return jsonify({'error': 'Topic is required'}), 400
 
+    if not app.config['GEMINI_API_KEY']:
+        return jsonify({'error': 'AI generation is not configured. Set GEMINI_API_KEY on the server.'}), 503
+
     try:
         # Generate prompt and get response from Gemini
-        response = model.generate_content(generate_flashcard_prompt(topic))
+        response = generate_ai_content(topic)
         
         # Extract the text content
         content = response.text
@@ -135,7 +174,11 @@ def generate_flashcards():
         flashcards = json.loads(content)
         
         # Validate flashcard format
-        if not isinstance(flashcards, list):
+        if not isinstance(flashcards, list) or not flashcards or any(
+            not isinstance(card, dict) or not isinstance(card.get('question'), str)
+            or not card['question'].strip() or not isinstance(card.get('answer'), str)
+            or not card['answer'].strip() for card in flashcards
+        ):
             raise ValueError("Invalid response format")
             
         # Save flashcards to database
@@ -153,6 +196,7 @@ def generate_flashcards():
         
         return jsonify({
             'message': 'Flashcards generated successfully',
+            'topic': topic,
             'flashcards': flashcards
         })
         
@@ -196,14 +240,16 @@ def topichome():
         for topic, count, color in topic_stats
     ]
     
-    return render_template('topicshome.html', topics=topics)
+    return render_template('topicshome.html', topics=topics, bookmark_count=Bookmark.query.filter_by(user_id=user_id).count())
 
 @app.route('/update_topic_color', methods=['POST'])
 def update_topic_color():
     if 'user_id' not in session:
         return jsonify({'error': 'Not logged in'}), 401
         
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Expected a JSON object'}), 400
     topic = data.get('topic')
     color = data.get('color')
     
@@ -261,7 +307,9 @@ def save_stream_status():
     if 'user_id' not in session:
         return jsonify({'error': 'Not logged in'}), 401
         
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Expected a JSON object'}), 400
     card_id = data.get('card_id')
     status = data.get('status')
     
@@ -273,6 +321,8 @@ def save_stream_status():
         user_id=session['user_id']
     ).first_or_404()
     
+    if status not in ['Excellent', 'Good', 'Not Good', 'Bad']:
+        return jsonify({'error': 'Invalid status'}), 400
     flashcard.status = status
     db.session.commit()
     
@@ -283,13 +333,18 @@ def save_score():
     if 'user_id' not in session:
         return jsonify({'error': 'Not logged in'}), 401
         
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Expected a JSON object'}), 400
     topic = data.get('topic')
     score = data.get('score')
     
     if not topic or score is None:
         return jsonify({'error': 'Missing required data'}), 400
         
+    if type(score) is not int or score < 0:
+        return jsonify({'error': 'Score must be a nonnegative integer'}), 400
+
     new_score = Score(
         user_id=session['user_id'],
         topic=topic,
@@ -303,8 +358,7 @@ def save_score():
 
 @app.route('/flashcard/<int:card_id>')
 def show_flashcard(card_id):
-    flashcard = Flashcard.query.get_or_404(card_id)
-    return render_template('card.html', flashcard=flashcard)
+    return view_card(card_id)
 
 
 @app.route('/streamall')
@@ -340,9 +394,11 @@ def streamall():
                          flashcards=flashcards_data,
                          is_random=True) 
 
+@app.route('/classroom')
 @app.route('/classroomindex')
 def classroomindex():
-    return render_template('classroomindex.html')
+    from classrooms import hub
+    return hub()
 
 
 @app.route('/topic/<topic_name>')
@@ -365,6 +421,8 @@ def view_topic(topic_name):
 
 @app.route('/newcard')
 def newcard():
+    if 'user_id' not in session:
+        return redirect(url_for('login'))
     return render_template('new_card.html')
 
 @app.route('/savecard', methods=['POST'])
@@ -375,7 +433,7 @@ def savecard():
 
     question = request.form.get('question')
     answer = request.form.get('answer')
-    topic = request.form.get('topic').title()
+    topic = (request.form.get('topic') or '').strip().title()
 
     if not question or not answer or not topic:
         flash("All fields are required!", "error")
@@ -435,7 +493,7 @@ def profile():
 def logout():
     session.clear()
     flash("Logged out successfully", "success")
-    return redirect(url_for('login'))
+    return redirect(url_for('home'))
 
 @app.route('/view_card/<int:card_id>')
 def view_card(card_id):
@@ -450,6 +508,7 @@ def view_card(card_id):
     
     return render_template('card.html', 
                          flashcard=flashcard, 
+                         bookmarked=Bookmark.query.filter_by(user_id=session['user_id'], flashcard_id=card_id).first() is not None,
                          card_color=topic_color.color if topic_color else '#FF6600')
 
 
@@ -463,6 +522,8 @@ def update_status(card_id):
         return jsonify({'error': 'Invalid status'}), 400
 
     flashcard = Flashcard.query.filter_by(id=card_id, user_id=session['user_id']).first_or_404()
+    if status not in ['Excellent', 'Good', 'Not Good', 'Bad']:
+        return jsonify({'error': 'Invalid status'}), 400
     flashcard.status = status
     db.session.commit()
 
@@ -480,6 +541,7 @@ def delete_card(card_id):
     flashcard = Flashcard.query.filter_by(id=card_id, user_id=session['user_id']).first_or_404()
     
     try:
+        Bookmark.query.filter_by(flashcard_id=card_id).delete()
         db.session.delete(flashcard)
         db.session.commit()
         return jsonify({'success': True})
@@ -559,5 +621,61 @@ def remove_bookmark(card_id):
     except Exception as e:
         db.session.rollback()
         return jsonify({'error': str(e)}), 500
+@app.route('/update_bookmark/<int:card_id>', methods=['POST'])
+def update_bookmark(card_id):
+    if 'user_id' not in session:
+        return jsonify({'error': 'Not logged in'}), 401
+    Flashcard.query.filter_by(id=card_id, user_id=session['user_id']).first_or_404()
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict) or type(data.get('bookmarked')) is not bool:
+        return jsonify({'error': 'A boolean bookmarked value is required'}), 400
+    bookmark = Bookmark.query.filter_by(user_id=session['user_id'], flashcard_id=card_id).first()
+    if data['bookmarked'] and not bookmark:
+        db.session.add(Bookmark(user_id=session['user_id'], flashcard_id=card_id))
+    elif not data['bookmarked'] and bookmark:
+        db.session.delete(bookmark)
+    db.session.commit()
+    return jsonify({'success': True, 'bookmarked': data['bookmarked']})
+
+@app.route('/delete-topic', methods=['POST'])
+def delete_topic():
+    if not session.get('user_id'):
+        return jsonify({'error': 'Your learning session has expired. Refresh the page.'}), 401
+    token = request.headers.get('X-CSRF-Token', '')
+    expected = session.get('classroom_csrf', '')
+    if not expected or not secrets.compare_digest(token, expected):
+        return jsonify({'error': 'Your form expired. Refresh the page and try again.'}), 400
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get('topic'), str) or not data['topic'].strip():
+        return jsonify({'error': 'Choose a saved topic to delete.'}), 400
+    if data.get('confirmed') is not True:
+        return jsonify({'error': 'Confirm the topic deletion first.'}), 400
+    topic = data['topic']
+    user_id = session['user_id']
+    from classrooms import ClassroomImport
+    try:
+        card_ids = [card.id for card in Flashcard.query.filter_by(user_id=user_id, topic=topic).all()]
+        if not card_ids:
+            return jsonify({'error': 'This topic no longer exists. Refresh the page.'}), 404
+        Bookmark.query.filter(Bookmark.flashcard_id.in_(card_ids), Bookmark.user_id == user_id).delete(synchronize_session=False)
+        ClassroomImport.query.filter(ClassroomImport.flashcard_id.in_(card_ids), ClassroomImport.user_id == user_id).delete(synchronize_session=False)
+        Flashcard.query.filter_by(user_id=user_id, topic=topic).delete(synchronize_session=False)
+        TopicColor.query.filter_by(user_id=user_id, topic=topic).delete(synchronize_session=False)
+        Score.query.filter_by(user_id=user_id, topic=topic).delete(synchronize_session=False)
+        db.session.commit()
+        return jsonify({'success': True, 'topic': topic, 'deleted_count': len(card_ids)})
+    except Exception:
+        db.session.rollback()
+        app.logger.exception('Topic deletion failed')
+        return jsonify({'error': 'Could not delete the topic. Please try again.'}), 500
+
+
+from classrooms import bp as classrooms_blueprint
+app.register_blueprint(classrooms_blueprint)
+
+with app.app_context():
+    db.create_all()
+
 if __name__ == '__main__':
-    app.run(debug=False)
+    from waitress import serve
+    serve(app, host='127.0.0.1', port=int(os.getenv('PORT', '5000')))

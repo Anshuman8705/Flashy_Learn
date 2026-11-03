@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FlashyLearn - Home</title>
+    <style>
+        /* Global Styles */
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #EAF6FF;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            text-align: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1200px;
+            padding: 40px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        h1 {
+            font-size: 32px;
+            color: #FF6600;
+            margin-bottom: 20px;
+        }
+
+        .welcome-text {
+            color: #ff6600;
+            margin-bottom: 30px;
+            font-size: 18px;
+        }
+
+        /* AI Generation Section */
+        .ai-generation-section {
+            width: 100%;
+            max-width: 600px;
+            margin-bottom: 40px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            background-color: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0px 4px 12px rgba(0, 0, 0, 0.1);
+        }
+
+        .topic-input {
+            width: 100%;
+            padding: 15px;
+            border: 2px solid #FF6600;
+            border-radius: 12px;
+            font-size: 16px;
+            outline: none;
+            box-sizing: border-box;
+        }
+
+        .ai-generate-btn {
+            background-color: #FF6600;
+            color: white;
+            padding: 15px;
+            border: none;
+            border-radius: 12px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 100%;
+        }
+
+        .ai-generate-btn:hover {
+            background-color: #FF3300;
+            transform: translateY(-2px);
+            box-shadow: 0px 4px 8px rgba(255, 102, 0, 0.3);
+        }
+
+        .ai-generate-btn:disabled {
+            background-color: #cccccc;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        /* Flashcard Section */
+        .flashcard-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 25px;
+            margin-bottom: 100px;
+            width: 100%;
+            padding: 0 20px;
+        }
+
+        .flashcard {
+            height: 200px;
+            padding: 25px;
+            background-color: white;
+            border-radius: 15px;
+            box-shadow: 0px 4px 12px rgba(0, 0, 0, 0.1);
+            font-size: 18px;
+            font-weight: bold;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            text-decoration: none;
+            color: black;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+        }
+
+        .flashcard:hover {
+            transform: translateY(-5px);
+            box-shadow: 0px 8px 16px rgba(0, 0, 0, 0.2);
+        }
+
+        .no-cards {
+            color: #666;
+            font-style: italic;
+            margin: 40px 0;
+            font-size: 18px;
+            grid-column: 1 / -1;
+        }
+
+        /* Bottom Navigation */
+        .bottom-nav {
+            position: fixed;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 100%;
+            max-width: 600px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: white;
+            padding: 15px 30px;
+            border-radius: 30px 30px 0 0;
+            box-shadow: 0px -4px 12px rgba(0, 0, 0, 0.15);
+            z-index: 1000;
+            margin: 0;
+            box-sizing: border-box;
+        }
+
+        .nav-btn {
+            flex: 1;
+            padding: 12px 20px;
+            text-align: center;
+            font-size: 16px;
+            font-weight: bold;
+            color: #FF6600;
+            text-decoration: none;
+            transition: 0.3s;
+            border-radius: 20px;
+        }
+
+        .nav-btn:hover {
+            background-color: #fff3eb;
+        }
+
+        .create-btn {
+            background-color: #FF6600;
+            color: white;
+            padding: 15px;
+            border-radius: 50%;
+            font-size: 24px;
+            width: 60px;
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-decoration: none;
+            box-shadow: 0px 4px 12px rgba(255, 102, 0, 0.3);
+            transition: all 0.3s ease;
+            margin: 0 20px;
+        }
+
+        .create-btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0px 6px 16px rgba(255, 102, 0, 0.4);
+        }
+
+        /* Loading and Error States */
+        .loading {
+            display: none;
+            color: #FF6600;
+            font-weight: bold;
+            margin: 15px 0;
+            font-size: 16px;
+        }
+
+        .error-message {
+            display: none;
+            color: #ff0000;
+            font-size: 16px;
+            margin: 10px 0;
+            padding: 15px;
+            background-color: #ffe6e6;
+            border-radius: 8px;
+            width: 100%;
+        }
+
+        /* Responsive Design */
+        @media (min-width: 1200px) {
+            .flashcard-container {
+                grid-template-columns: repeat(3, 1fr);
+            }
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                padding-bottom: 100px;
+            }
+
+            .flashcard-container {
+                grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+                gap: 15px;
+                margin-bottom: 120px;
+            }
+
+            .bottom-nav {
+                max-width: 100%;
+                border-radius: 20px 20px 0 0;
+                padding: 15px 20px;
+            }
+
+            .create-btn {
+                width: 50px;
+                height: 50px;
+                font-size: 20px;
+                margin: 0 15px;
+            }
+
+            .nav-btn {
+                padding: 10px 15px;
+            }
+
+            h1 {
+                font-size: 24px;
+            }
+
+            .welcome-text {
+                font-size: 16px;
+            }
+        }
+
+        * { box-sizing: border-box; }
+        .inline-deck { width:100%; margin-bottom:110px; }
+        #deckHeading { color:#923b00; scroll-margin-top:24px; overflow-wrap:anywhere; }
+        .deck-help, .card-hint { color:#61544a; }
+        .deck-navigation { display:flex; justify-content:center; align-items:center; gap:16px; margin:24px 0; flex-wrap:wrap; }
+        .deck-navigation button { font:inherit; background:#a94400; color:white; padding:12px 18px; border:0; border-radius:10px; cursor:pointer; }
+        .deck-navigation button:disabled { background:#e1e1e1; color:#595959; cursor:default; }
+        #deckCount { font-variant-numeric:tabular-nums; min-width:110px; }
+        .inline-card-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap:24px; }
+        .inline-card { display:flex; flex-direction:column; align-items:center; justify-content:space-between; gap:22px; width:100%; min-height:260px; height:auto; padding:24px; background:#fff; border:2px solid #d9bfae; border-radius:14px; color:#25201b; font:inherit; cursor:pointer; scroll-margin-block:24px 120px; }
+        .inline-card:hover { border-color:#a94400; }
+        .inline-card.is-flipped { background:#fff1e5; border-color:#a94400; }
+        .card-label { color:#923b00; font-size:14px; font-weight:bold; }
+        .card-copy { font-size:19px; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere; max-width:65ch; }
+        .card-hint { font-size:14px; text-decoration:underline; text-underline-offset:4px; }
+        button:focus-visible, #deckHeading:focus-visible { outline:3px solid #175faa; outline-offset:4px; }
+        #generationStatus { color:#245d2e; }
+        @media(max-width:500px) { .container { padding:18px; } .ai-generation-section { padding:20px; } .bottom-nav { padding:10px; } .nav-btn { padding:10px 5px; font-size:14px; } .create-btn { margin:0 8px; width:44px; height:44px; flex-shrink:0; } .deck-navigation { gap:10px; } }
+        .topic-chooser { display:flex; flex-direction:column; align-items:center; gap:10px; margin:0 0 28px; }
+        .topic-chooser label { font-size:18px; font-weight:bold; color:#923b00; }
+        .topic-chooser select { width:100%; max-width:480px; padding:14px; border:2px solid #a94400; border-radius:10px; background:white; color:#25201b; font:inherit; text-overflow:ellipsis; }
+        .topic-chooser select:focus-visible { outline:3px solid #175faa; outline-offset:4px; }
+        .delete-topic { padding:11px 18px; border:1px solid #a12a20; border-radius:8px; background:#fff; color:#9c2218; font:inherit; cursor:pointer; }
+        .delete-topic:hover:not(:disabled) { background:#ffebe8; }
+        .delete-topic:disabled { color:#666; border-color:#aaa; cursor:default; }
+        #topicActionStatus:empty { display:none; }
+        #deleteTopicDialog { width:calc(100% - 32px); max-width:520px; padding:28px; border:0; border-radius:14px; color:#25201b; text-align:left; box-shadow:0 12px 50px #0004; }
+        #deleteTopicDialog::backdrop { background:#0008; }
+        #deleteTopicDialog p { line-height:1.6; overflow-wrap:anywhere; }
+        .delete-actions { display:flex; justify-content:flex-end; gap:12px; flex-wrap:wrap; margin-top:24px; }
+        #cancelTopicDelete { border:1px solid #777; border-radius:8px; padding:11px 18px; background:white; font:inherit; cursor:pointer; }
+        #confirmTopicDelete { background:#a12a20; color:white; }
+        #confirmTopicDelete:hover:not(:disabled) { background:#7e1c14; }
+        #deleteTopicError { color:#9c2218; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>What do you want to learn?</h1>
+        <p class="welcome-text">Enter a topic and turn it into flashcards. No signup needed.</p>
+
+        <!-- AI Generation  -->
+        <div class="ai-generation-section">
+            <input type="text"
+                   class="topic-input"
+                   id="topicInput" aria-label="Topic" onkeydown="if(event.key === 'Enter') generateFlashcards()"
+                   placeholder="Enter a topic (e.g., Python basics)"
+                   autocomplete="off">
+            <button class="ai-generate-btn" onclick="generateFlashcards()">
+                Generate AI Flashcards
+            </button>
+            <div class="loading">✨ Generating your flashcards...</div>
+            <div class="error-message" role="alert"></div>
+        </div>
+        <section class="inline-deck" aria-labelledby="deckHeading">
+            <div class="topic-chooser">
+                <label for="studyTopic">Choose a topic to study</label>
+                <select id="studyTopic" data-storage-key="flashylearn-study-topic-{{ user.id }}" aria-controls="inlineCards"></select>
+                <button id="deleteTopic" class="delete-topic" type="button" disabled>Delete topic</button>
+                <p id="topicActionStatus" role="status"></p>
+            </div>
+            <h2 id="deckHeading" tabindex="-1">Your saved flashcards</h2>
+            <p id="generationStatus" role="status"></p>
+            <p class="deck-help">Select a card to flip it. Use the arrow keys to move between cards.</p>
+            <div class="deck-navigation" aria-label="Flashcard navigation">
+                <button id="previousCard" type="button">Previous card</button>
+                <span id="deckCount" aria-live="polite"></span>
+                <button id="nextCard" type="button">Next card</button>
+            </div>
+            <div id="inlineCards" class="inline-card-grid"></div>
+        </section>
+    </div>
+
+    <dialog id="deleteTopicDialog" aria-labelledby="deleteTopicTitle" aria-describedby="deleteTopicDescription" data-csrf="{{ classroom_csrf() }}">
+        <h2 id="deleteTopicTitle">Delete saved topic?</h2>
+        <p id="deleteTopicDescription"></p>
+        <p>This also removes its bookmarks and study scores. This cannot be undone.</p>
+        <p id="deleteTopicError" role="alert"></p>
+        <div class="delete-actions">
+            <button id="cancelTopicDelete" type="button" autofocus>Cancel</button>
+            <button id="confirmTopicDelete" class="delete-topic" type="button">Delete topic and cards</button>
+        </div>
+    </dialog>
+
+    <!-- Bottom Navigation -->
+    <div class="bottom-nav">
+        <a href="{{ url_for('classroomindex') }}" class="nav-btn">Classroom</a>
+        <a href="{{ url_for('topichome') }}" class="nav-btn">Topics</a>
+        <a href="{{ url_for('newcard') }}" class="create-btn">+</a>
+        <a href="{{ url_for('profile') }}" class="nav-btn">Progress</a>
+    </div>
+
+    <script id="initialCards" type="application/json">[
+        {% for card in flashcards %}{"topic": {{ card.topic|tojson }}, "question": {{ card.question|tojson }}, "answer": {{ card.answer|tojson }}}{% if not loop.last %},{% endif %}{% endfor %}
+    ]</script>
+    <script src="{{ url_for('static', filename='inline-cards.js') }}" defer></script>
+</body>
+</html>

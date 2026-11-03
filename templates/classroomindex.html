@@ -1,0 +1,16 @@
+{% extends 'classroom_base.html' %}
+{% block content %}
+<h1>Your classroom, connected.</h1>
+<p class="muted">Teachers create classes and share flashcards. Students join with a class code and learn at their own pace.</p>
+{% if student %}
+<section class="panel"><h2>Join a classroom</h2><p>Learning as {{ student.name }}. Ask your teacher for their eight-character code.</p>
+<form action="{{ url_for('classrooms.join') }}" method="post"><input type="hidden" name="csrf_token" value="{{ classroom_csrf() }}"><label for="class-code">Class code</label><input id="class-code" name="class_code" required minlength="8" maxlength="8" autocomplete="off" placeholder="Enter class code" style="text-transform:uppercase"><button>Join class</button></form></section>
+<h2>My classes</h2><div class="grid">{% for class in classes %}<section class="panel"><a class="class-link" href="{{ url_for('classrooms.detail',class_id=class.id) }}">{{ class.name }}</a><p>{{ class.description }}</p><p class="muted">Teacher: {{ class.teacher.name }}</p></section>{% else %}<p class="empty">You haven't joined a class yet. Enter a code above to get started.</p>{% endfor %}</div>
+{% else %}
+<section class="panel"><h2>Joining as a student?</h2><p>Start learning, then enter your teacher's code. No student account is required.</p><a class="button" href="{{ url_for('home') }}">Start learning</a></section>
+{% endif %}
+<div class="grid">
+<section class="panel"><h2>Teacher login</h2><form action="{{ url_for('classrooms.login') }}" method="post"><input type="hidden" name="csrf_token" value="{{ classroom_csrf() }}"><label for="login-email">Email</label><input id="login-email" name="email" type="email" required autocomplete="username"><label for="login-password">Password</label><input id="login-password" name="password" type="password" required autocomplete="current-password"><button>Log in as teacher</button></form></section>
+<section class="panel"><h2>Create a teacher account</h2><form action="{{ url_for('classrooms.signup') }}" method="post"><input type="hidden" name="csrf_token" value="{{ classroom_csrf() }}"><label for="teacher-name">Full name</label><input id="teacher-name" name="name" maxlength="100" required autocomplete="name"><label for="signup-email">Email</label><input id="signup-email" name="email" type="email" maxlength="254" required autocomplete="email"><label for="signup-password">Password (at least 8 characters)</label><input id="signup-password" name="password" type="password" minlength="8" maxlength="256" required autocomplete="new-password"><label for="confirm-password">Confirm password</label><input id="confirm-password" name="confirm_password" type="password" minlength="8" maxlength="256" required autocomplete="new-password"><button>Create teacher account</button></form></section>
+</div>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends 'classroom_base.html' %}
+{% block title %}{{ classroom.name }}{% endblock %}
+{% block content %}
+<a href="{{ url_for('classroomindex') }}">← All my classes</a>
+<h1 class="section-title">{{ classroom.name }}</h1><p>{{ classroom.description }}</p><p class="muted">Teacher: {{ classroom.teacher.name }}</p>
+{% if is_teacher %}
+<div class="grid"><section class="panel"><h2>Invite students</h2><p>Students open Classroom and enter this code. No signup is needed:</p><div class="code" aria-label="Class join code">{{ classroom.code }}</div></section>
+<section class="panel"><h2>Students ({{ members|length }})</h2><ul>{% for member in members %}<li>{{ member.user.name }} <span class="muted">{{ '' if member.user.email.endswith('@guest.invalid') else member.user.email }}</span></li>{% else %}<li>No students have joined yet.</li>{% endfor %}</ul></section></div>
+<section class="panel"><h2>Share a flashcard</h2><form action="{{ url_for('classrooms.add_card',class_id=classroom.id) }}" method="post"><input type="hidden" name="csrf_token" value="{{ classroom_csrf() }}"><label for="topic">Topic</label><input id="topic" name="topic" maxlength="100" required><label for="question">Question</label><textarea id="question" name="question" maxlength="5000" required></textarea><label for="answer">Answer</label><textarea id="answer" name="answer" maxlength="10000" required></textarea><button>Share flashcard</button></form></section>
+{% else %}
+<section class="panel"><h2>Study with your class</h2><p>Reveal answers below, or add the class cards to your own topics to use study mode and track your progress. Cards you already added will not be duplicated.</p>{% if cards %}<form action="{{ url_for('classrooms.import_cards',class_id=classroom.id) }}" method="post"><input type="hidden" name="csrf_token" value="{{ classroom_csrf() }}"><button>Add cards to my study topics</button></form>{% endif %}</section>
+{% endif %}
+<h2>Class flashcards ({{ cards|length }})</h2>
+{% for card in cards %}<article class="card"><span class="tag">{{ card.topic }}</span><p><strong>{{ card.question }}</strong></p><details><summary>Show answer</summary><p>{{ card.answer }}</p></details></article>{% else %}<p class="empty">No flashcards shared yet.{% if is_teacher %} Add the first card above.{% else %} Your teacher's cards will appear here.{% endif %}</p>{% endfor %}
+{% endblock %}

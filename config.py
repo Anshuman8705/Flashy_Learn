@@ -12,7 +12,7 @@ def load_config(environ=None):
         'SQLALCHEMY_DATABASE_URI': env.get('DATABASE_URL', 'sqlite:///database.db'),
         'SQLALCHEMY_TRACK_MODIFICATIONS': False,
         'GEMINI_API_KEY': env.get('GEMINI_API_KEY', '').strip(),
-        'GEMINI_MODEL': env.get('GEMINI_MODEL', 'gemini-pro'),
+        'GEMINI_MODEL': env.get('GEMINI_MODEL', 'gemini-2.5-flash'),
         'SESSION_COOKIE_HTTPONLY': True,
         'SESSION_COOKIE_SAMESITE': 'Lax',
         'SESSION_COOKIE_SECURE': env.get('SESSION_COOKIE_SECURE', 'true').lower() == 'true',

@@ -2,12 +2,7 @@ from flask import Flask
 from flask_sqlalchemy import SQLAlchemy
 import os
 
-app = Flask(__name__)
-# Configure SQLite database
-BASE_DIR = os.path.abspath(os.path.dirname(__file__))
-app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///' + os.path.join(BASE_DIR, 'database.db')
-app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-db = SQLAlchemy(app)
+db = SQLAlchemy()
 
 # User Table
 class User(db.Model):
@@ -40,9 +35,3 @@ class Score(db.Model):
     topic = db.Column(db.String(100), nullable=False)
     score = db.Column(db.Integer, default=0)
     date_practiced = db.Column(db.DateTime, default=db.func.current_timestamp())
-
-# Create tables
-if __name__ == "__main__":
-    with app.app_context():
-        db.create_all()
-        print("Database and tables created successfully!")
